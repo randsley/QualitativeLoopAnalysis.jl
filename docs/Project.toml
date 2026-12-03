@@ -1,0 +1,13 @@
+[deps]
+Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
+DocumenterCitations = "daee34ce-89f3-4625-b898-19384cb65244"
+MatrixPermanents = "3789c504-a494-4d33-8a67-74ca98f790ff"
+QualitativeLoopAnalysis = "5087d3b2-8944-4911-8604-114fd796e512"
+
+[sources]
+MatrixPermanents = {rev = "main", url = "https://github.com/randsley/MatrixPermanents.jl"}
+QualitativeLoopAnalysis = {path = ".."}
+
+[compat]
+Documenter = "1.20"
+DocumenterCitations = "1.5"

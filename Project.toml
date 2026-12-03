@@ -1,0 +1,29 @@
+name = "QualitativeLoopAnalysis"
+uuid = "5087d3b2-8944-4911-8604-114fd796e512"
+version = "0.1.0-DEV"
+authors = ["Nigel Randsley"]
+
+[deps]
+Graphs = "86223c79-3864-5bf0-83f7-82e725a168b6"
+LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+MatrixPermanents = "3789c504-a494-4d33-8a67-74ca98f790ff"
+
+[sources]
+MatrixPermanents = {rev = "main", url = "https://github.com/randsley/MatrixPermanents.jl"}
+
+[compat]
+Aqua = "0.8"
+Graphs = "1.9"
+LinearAlgebra = "1"
+MatrixPermanents = "0.1"
+Random = "1"
+Test = "1"
+julia = "1.10"
+
+[extras]
+Aqua = "4c88cf16-eb10-579e-8560-4a9242c79595"
+Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[targets]
+test = ["Aqua", "Random", "Test"]

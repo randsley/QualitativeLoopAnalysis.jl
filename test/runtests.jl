@@ -1,0 +1,162 @@
+using QualitativeLoopAnalysis
+using QualitativeLoopAnalysis: _bareiss_det, _minor
+using Graphs
+using LinearAlgebra
+using Random
+using Test
+using Aqua
+
+# Brute-force references, independent of the package's algorithms.
+function perms(n)
+    n == 0 && return [Int[]]
+    out = Vector{Int}[]
+    for p in perms(n - 1), k in 0:(n - 1)
+        q = copy(p)
+        insert!(q, k + 1, n)
+        push!(out, q)
+    end
+    return out
+end
+parity(p) = iseven(count(i < j && p[i] > p[j] for i in eachindex(p) for j in eachindex(p))) ? 1 : -1
+brute_det(M) = sum(parity(p) * prod(M[i, p[i]] for i in eachindex(p); init = big(1))
+                   for p in perms(size(M, 1)); init = big(0))
+brute_per(M) = sum(prod(M[i, p[i]] for i in eachindex(p); init = big(1))
+                   for p in perms(size(M, 1)); init = big(0))
+subsets(n, k) = k == 0 ? [Int[]] :
+                [vcat(s, j) for j in 1:n for s in subsets(j - 1, k - 1)]
+
+random_signed(rng, n; density = 0.5) =
+    [rand(rng) < density ? rand(rng, (-1, 1)) : 0 for _ in 1:n, _ in 1:n]
+
+@testset "QualitativeLoopAnalysis" begin
+    @testset "exact determinant" begin
+        rng = Xoshiro(1)
+        @test _bareiss_det(zeros(Int, 0, 0)) == 1
+        for n in 1:6, _ in 1:20
+            M = rand(rng, -3:3, n, n)
+            @test _bareiss_det(M) == brute_det(M)
+        end
+        @test _bareiss_det([0 1; 1 0]) == -1                 # needs a row swap
+        @test _bareiss_det([1 2; 2 4]) == 0
+        @test_throws DimensionMismatch _bareiss_det(ones(Int, 2, 3))
+    end
+
+    @testset "SignedDigraph" begin
+        A = [-1 -1 0; 1 0 -1; 0 1 -1]
+        sd = SignedDigraph(A; nodes = ["a", "b", "c"])
+        @test community_matrix(sd) == A
+        @test community_matrix(sd) isa Matrix{Int8}
+        @test unsigned_matrix(sd) == abs.(A)
+        @test node_names(sd) == ["a", "b", "c"]
+        @test nv(sd) == 3
+        # A[i, j] ≠ 0 is the edge j → i
+        @test has_edge(sd.graph, 1, 2) && has_edge(sd.graph, 2, 1)   # a ⇄ b
+        @test has_edge(sd.graph, 2, 3) && has_edge(sd.graph, 3, 2)
+        @test has_edge(sd.graph, 1, 1) && !has_edge(sd.graph, 2, 2)  # self-loops
+        @test !has_edge(sd.graph, 1, 3) && !has_edge(sd.graph, 3, 1)
+        @test sprint(show, sd) == "SignedDigraph with 3 variables and 6 interactions"
+
+        # from a graph and edge signs: herbivore (2) eats plant (1)
+        g = SimpleDiGraph(2)
+        add_edge!(g, 1, 2); add_edge!(g, 2, 1); add_edge!(g, 1, 1)
+        sd2 = SignedDigraph(g, Dict((1, 2) => 1, (2, 1) => -1, (1, 1) => -1))
+        @test community_matrix(sd2) == [-1 -1; 1 0]
+
+        @test_throws ArgumentError SignedDigraph([1 2; 0 0])
+        @test_throws ArgumentError SignedDigraph(ones(Int, 2, 3))
+        @test_throws ArgumentError SignedDigraph(zeros(Int, 0, 0))
+        @test_throws ArgumentError SignedDigraph([0 1; 1 0]; nodes = ["a"])
+        @test_throws ArgumentError SignedDigraph([0 1; 1 0]; nodes = ["a", "a"])
+        @test_throws ArgumentError SignedDigraph(g, Dict((1, 2) => 1, (2, 1) => -1))
+        @test_throws ArgumentError SignedDigraph(g, Dict((1, 2) => 1, (2, 1) => -1,
+                                                         (1, 1) => -1, (2, 2) => -1))
+        @test_throws ArgumentError SignedDigraph(g, Dict((1, 2) => 2, (2, 1) => -1,
+                                                         (1, 1) => -1))
+        @test_throws ArgumentError SignedDigraph(SimpleGraph(2), Dict{Tuple{Int, Int}, Int}())
+        h = SimpleDiGraph(2); add_edge!(h, 1, 2)
+        @test_throws ArgumentError SignedDigraph(h, Int8[0 0; 0 0], ["a", "b"])
+    end
+
+    @testset "omnivory: the worked example" begin
+        A = [-1 -1 -1; 1 0 -1; 1 1 -1]
+        sd = SignedDigraph(A; nodes = ["Resource", "Herbivore", "Omnivore"])
+        N = net_response(sd)
+        T = absolute_feedback(sd)
+        W = weighted_prediction(sd)
+        @test N == [1 -2 1; 0 2 -2; 1 0 1]
+        @test T == [1 2 1; 2 2 2; 1 2 1]
+        @test W == [1 1 1; 0 1 1; 1 0 1]
+        @test eltype(W) == Rational{BigInt}
+        tab = prediction_table(sd)
+        @test length(tab) == 9
+        row(r, p) = only(filter(t -> t.response == r && t.press == p, tab))
+        @test row("Herbivore", "Resource").outcome == :ambiguous
+        @test row("Omnivore", "Herbivore").outcome == :ambiguous
+        @test row("Resource", "Herbivore").outcome == :negative
+        @test row("Omnivore", "Resource").outcome == :positive
+        @test count(t -> t.outcome == :ambiguous, tab) == 2
+        @test press_response(sd, [1, 0, 0]) == [1, 0, 1]
+        @test press_response(sd, [0, 1, 0]) == [-1, 1, 0]
+        @test_throws ArgumentError prediction_table(sd; threshold = 0)
+        @test_throws ArgumentError prediction_table(sd; threshold = 3 // 2)
+        @test_throws DimensionMismatch press_response(sd, [1, 0])
+    end
+
+    @testset "identities on random networks" begin
+        rng = Xoshiro(7)
+        for n in 1:6, _ in 1:15
+            A = random_signed(rng, n)
+            sd = SignedDigraph(A)
+            N = net_response(sd)
+            T = absolute_feedback(sd)
+            d = _bareiss_det(-A)
+            @test N * (-A) == d * I                         # adjugate identity
+            @test all(abs.(N) .<= T)
+            U = abs.(A)
+            @test T == [brute_per(_minor(U, j, i)) for i in 1:n, j in 1:n]
+            @test absolute_feedback(sd; method = :ryser, threads = false) == T
+            # feedback levels against the principal-minor definitions
+            F = level_feedback(sd)
+            AF = absolute_level_feedback(sd)
+            for k in 1:n
+                S = subsets(n, k)
+                @test F[k] == (-1)^(k + 1) * sum(brute_det(A[s, s]) for s in S)
+                @test AF[k] == sum(brute_per(U[s, s]) for s in S)
+            end
+            @test all(abs.(F) .<= AF)
+            st = check_stability(sd)
+            @test st.det_negA == d
+            @test st.necessary == all(<(0), F)
+        end
+    end
+
+    @testset "stability and press responses" begin
+        # predator–prey with self-limited prey: stable for all strengths
+        sd = SignedDigraph([-1 -1; 1 0])
+        st = check_stability(sd)
+        @test st.feedback == [-1, -1]
+        @test st.weighted == [-1, -1]
+        @test st.necessary && st.sign_determined
+        @test press_response(sd, [1, 0]) == [0, 1]           # prey press feeds predator
+        # positive feedback: det(-A) < 0
+        unstable = SignedDigraph([1 0; 0 -1])
+        @test check_stability(unstable).det_negA < 0
+        @test !check_stability(unstable).necessary
+        @test_throws ArgumentError press_response(unstable, [1, 0])
+        @test (@test_logs (:warn,) press_response(unstable, [1, 0]; require_stable = false)) ==
+              [-1, 0]                                         # Δx = -A⁻¹u = (-1, 0)
+        # no self-limitation anywhere: det(-A) = 0
+        singular = SignedDigraph([0 -1 0; 1 0 -1; 0 1 0])
+        @test_throws ArgumentError press_response(singular, [1, 0, 0])
+        # a single self-limited variable
+        one_var = SignedDigraph(fill(-1, 1, 1))
+        @test net_response(one_var) == fill(1, 1, 1)
+        @test absolute_feedback(one_var) == fill(1, 1, 1)
+        @test level_feedback(one_var) == [-1]
+        @test press_response(one_var, [1]) == [1]
+    end
+
+    @testset "Aqua" begin
+        Aqua.test_all(QualitativeLoopAnalysis)
+    end
+end

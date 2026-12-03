@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "If you use QualitativeLoopAnalysis.jl in your work, please cite it as below."
+type: software
+title: "QualitativeLoopAnalysis.jl: Levins' loop analysis of qualitative interaction networks in Julia"
+abstract: >-
+  A Julia package for loop analysis of signed (qualitative) interaction networks. It
+  computes, in exact integer arithmetic, the net responses to press perturbations
+  (the adjoint of the negative community matrix), the absolute-feedback matrix of
+  total term counts (permanents of minors, computed with MatrixPermanents.jl), the
+  weighted predictions of Dambacher, Li and Rossignol, and the feedback at each level
+  with its weighted form.
+authors:
+  - family-names: Randsley
+    given-names: Nigel
+    affiliation: Independent Researcher
+    orcid: "https://orcid.org/0000-0001-5291-8938"
+repository-code: "https://github.com/randsley/QualitativeLoopAnalysis.jl"
+license: MIT
+keywords:
+  - loop analysis
+  - qualitative modelling
+  - press perturbation
+  - community matrix
+  - ecology
+  - Julia

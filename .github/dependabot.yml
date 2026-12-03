@@ -1,0 +1,26 @@
+# https://docs.github.com/github/administering-a-repository/configuration-options-for-dependency-updates
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+  - package-ecosystem: "julia"
+    directories:
+      - "/"
+      - "/docs"
+    schedule:
+      interval: "weekly"
+    groups:
+      julia-dependencies:
+        patterns:
+          - "*"
+    # Standard libraries ship with Julia; Dependabot proposes invalid bounds for them.
+    ignore:
+      - dependency-name: "LinearAlgebra"
+      - dependency-name: "Random"
+      - dependency-name: "Test"
