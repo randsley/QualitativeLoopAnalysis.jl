@@ -103,9 +103,11 @@ backend = nothing)`, all of which exist in MatrixPermanents.jl. The permanent of
 
 **Exact determinants.** `LinearAlgebra.det` on a `Matrix{Int}` goes through
 floating-point LU (`det([-1 -1 0; 1 0 -1; 0 1 -1])` returns `-2.0::Float64`). The
-package converts to `BigInt` first: `det(BigInt.(M))` is exact. A fraction-free
-Bareiss elimination is an alternative that avoids depending on how `LinearAlgebra`
-handles `BigInt`.
+package instead computes every determinant by fraction-free Bareiss elimination in
+`BigInt` (`_bareiss_det`), which is exact and does not depend on how `LinearAlgebra`
+handles `BigInt`. The feedback levels come from the characteristic and permanental
+polynomials, whose coefficients are recovered exactly from `n + 1` evaluations by
+solving a Vandermonde system in `Rational{BigInt}` (`_coefficients_from_values`).
 
 **Cost.** `n²` minors, each a determinant and a permanent of size `n − 1`. The
 permanents dominate: `n² ×` the cost of one `(n − 1) × (n − 1)` permanent. See
@@ -163,8 +165,12 @@ done in `BigInt`.
 * `press_response(sd, u::AbstractVector{<:Integer})` returns the signs of the
   predicted response to the press vector `u`, as `sign.(N * u)`, after checking that
   `det(-A) > 0`.
-* `check_stability(sd)` returns `det(-A)` and the level-wise feedback `F_1, …, F_n`.
-  This is a necessary-condition check for stability, not a proof of it.
+* `check_stability(sd; kwargs...)` returns a named tuple: `det_negA` (`det(-A)`), the
+  level-wise feedback `feedback` (`F_1, …, F_n`), its weighted form `weighted`,
+  `necessary` (every `F_k < 0`, the Routh–Hurwitz necessary condition for the
+  unit-strength system) and `sign_determined` (every weighted feedback equals `-1`, so
+  the necessary condition holds for all interaction strengths). It is a
+  necessary-condition check for stability, not a proof of it.
 
 ### 2. Absolute feedback and weighted predictions
 
@@ -184,9 +190,12 @@ done in `BigInt`.
 
 * `level_feedback(sd)` returns the vector `F_1, …, F_n` of Levins' feedback, computed
   from the characteristic-polynomial coefficients of `A` in exact arithmetic.
-* `weighted_feedback(sd; kwargs...)` returns, for each level `k`, `F_k` divided by the
-  total term count (the sum of the permanents of the principal `k × k` submatrices of
-  `|A|`). It is a diagnostic of how strongly the feedback at each level depends on the
+* `absolute_level_feedback(sd; kwargs...)` returns the total term count at each level,
+  the sum of the permanents of the principal `k × k` submatrices of `|A|`: the
+  coefficients of the permanental polynomial `per(xI + |A|)`.
+* `weighted_feedback(sd; kwargs...)` returns, for each level `k`, `F_k` divided by that
+  total term count, as a `Rational{BigInt}` (`0 // 1` for a level with no terms). It
+  is a diagnostic of how strongly the feedback at each level depends on the
   interaction strengths.
 
 No function enumerates cycles: cycle enumeration in Graphs.jl takes exponential time,
