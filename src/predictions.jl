@@ -43,10 +43,13 @@ T_{ij} = \\operatorname{per} M_{ji}(|A|).
 ```
 
 It satisfies `abs(N[i, j]) ≤ T[i, j]`, with equality exactly when all terms have the
-same sign. The permanents are computed exactly by `MatrixPermanents.permanent(BigInt,
-…)`, to which `method`, `threads` and `backend` are passed unchanged. With the default
-`method = :auto`, sparse and modular networks use block decomposition and the frontier
-method.
+same sign. The permanents are computed exactly by MatrixPermanents.jl.
+
+With the default `method = :auto` and no `backend`, all of them come from one call of
+`permanent_minors(BigInt, …)`, except for networks with a large sparse block, where
+computing each minor separately, with `permanent`'s frontier and tree-decomposition
+methods, is estimated to be faster. The result is the same either way. Any other `method`, or a
+`backend`, is passed with `threads` to `permanent(BigInt, …)` for each minor.
 
 # Examples
 ```jldoctest
@@ -58,10 +61,37 @@ julia> absolute_feedback(SignedDigraph([-1 -1; 1 0]))
 """
 function absolute_feedback(sd::SignedDigraph; method::Symbol = :auto, threads::Bool = true,
                            backend = nothing)
-    n = nv(sd)
     U = unsigned_matrix(sd)
-    return [permanent(BigInt, _minor(U, j, i); method, threads, backend)
-            for i in 1:n, j in 1:n]
+    if method === :auto && backend === nothing && _prefer_all_minors(U)
+        # D[j, i] deletes row j and column i, so T is its transpose
+        return permutedims(permanent_minors(BigInt, U; threads))
+    end
+    return _separate_minors(U; method, threads, backend)
+end
+
+# T with one `permanent` call for each minor.
+function _separate_minors(U::AbstractMatrix; kwargs...)
+    n = size(U, 1)
+    return [permanent(BigInt, _minor(U, j, i); kwargs...) for i in 1:n, j in 1:n]
+end
+
+# Whether one `permanent_minors` call is expected to beat n² `permanent` calls. It costs
+# about b² 2^b for each fully indecomposable block of b variables, whatever the sparsity,
+# while `permanent` exploits sparsity within a block. Up to b = 16 it was faster in every
+# network measured. Beyond that, compare it with n² times the planned cost of per(U),
+# close to that of each minor. The factor 1/2 is fitted to timings on an Apple silicon
+# Mac with 1 and 4 threads (dev/notes/design.md, "Cost").
+function _prefer_all_minors(U::AbstractMatrix)
+    n = size(U, 1)
+    n <= 16 && return true
+    p = MatrixPermanents.plan(BigInt, U)
+    d = p.decomposition
+    # without a perfect matching, permanent_minors calls `permanent` on the nonzero minors only
+    d !== nothing && !d.perfect_matching && return true
+    sizes = d === nothing ? [n] : d.block_sizes
+    maximum(sizes) <= 16 && return true
+    maximum(sizes) > 62 && return false           # refused by permanent_minors
+    return n^2 * p.cost >= sum(b -> b^2 * 2.0^b, sizes) / 2
 end
 
 """

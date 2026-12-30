@@ -25,7 +25,7 @@ module QualitativeLoopAnalysis
 using Graphs: Graphs, AbstractGraph, SimpleDiGraph, add_edge!, edges, is_directed, nv,
               src, dst
 using LinearAlgebra: LinearAlgebra
-using MatrixPermanents: permanent
+using MatrixPermanents: MatrixPermanents, permanent, permanent_minors
 
 export SignedDigraph, community_matrix, unsigned_matrix, node_names
 export net_response, press_response, absolute_feedback, weighted_prediction,

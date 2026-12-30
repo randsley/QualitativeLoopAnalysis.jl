@@ -97,8 +97,9 @@ The ratio of the two is a weighted feedback, an analogue of `W` for stability
   backends bring nothing at these sizes. The `backend` keyword is passed through only
   because it costs nothing.
 
-The calls used are `permanent(BigInt, M; method = :auto, threads = true,
-backend = nothing)`, all of which exist in MatrixPermanents.jl. The permanent of the
+The calls used are `permanent_minors(BigInt, A; threads = true)`, which returns the
+permanents of all `n²` minors at once, `permanent(BigInt, M; method = :auto,
+threads = true, backend = nothing)` and `MatrixPermanents.plan(BigInt, A)`. The permanent of the
 0 × 0 matrix is 1, so a one-variable model needs no special case.
 
 **Exact determinants.** `LinearAlgebra.det` on a `Matrix{Int}` goes through
@@ -109,9 +110,37 @@ handles `BigInt`. The feedback levels come from the characteristic and permanent
 polynomials, whose coefficients are recovered exactly from `n + 1` evaluations by
 solving a Vandermonde system in `Rational{BigInt}` (`_coefficients_from_values`).
 
-**Cost.** `n²` minors, each a determinant and a permanent of size `n − 1`. The
-permanents dominate: `n² ×` the cost of one `(n − 1) × (n − 1)` permanent. See
-"Future work" for a way to cut this by a factor of about `n`.
+**Cost.** `N` takes `n²` determinants of size `n − 1`. For `T` there are two routes:
+
+* one `permanent_minors` call, about `b² 2^b` for each fully indecomposable block of `b`
+  variables, whatever the sparsity inside the block;
+* one `permanent` call for each of the `n²` minors, which can use the `:frontier` and
+  `:treewidth` methods inside a block.
+
+With `method = :auto` and no `backend`, `absolute_feedback` takes the first route when
+the largest block has at most 16 variables. For larger blocks it compares `n²` times
+the cost that `plan` estimates for `per(|A|)` with half of `Σ b² 2^b`; the half is fitted
+to timings with 1 and 4 threads. Blocks above 62 variables, which `permanent_minors`
+refuses, always take the second route. Any other `method`, or a `backend`, also does.
+
+Times for `absolute_feedback` in ms, before (separate minors) and after, on an Apple
+silicon Mac, Julia 1.13.5, MatrixPermanents 0.2.3 (2026-12-30). The "before" column is
+for 4 threads; it differs little with 1.
+
+| network | n | route | before | after, 4 threads | after, 1 thread |
+|---|---|---|---|---|---|
+| density 0.8 | 8 | all minors | 0.29 | 0.011 | 0.011 |
+| density 0.8 | 16 | all minors | 34 | 1.1 | 2.9 |
+| web, 5 links per variable | 12 | all minors | 1.9 | 0.17 | 0.17 |
+| web, 5 links per variable | 16 | all minors | 51 | 1.0 | 2.9 |
+| web, 5 links per variable | 20 | all minors | 187 | 23 | 75 |
+| web, 3 links per variable | 20 | separate | 13 | 13 | 12 |
+| chain | 16 | all minors | 4.2 | 1.0 | 2.9 |
+| chain | 20 | separate | 10 | 11 | 10 |
+| modules of 5 | 30 | all minors | 29 | 0.25 | 0.25 |
+
+On the chain of 20, `permanent_minors` would have taken 26 ms with 4 threads and 76 ms
+with 1, and the gap grows as `2^n`.
 
 ---
 
@@ -175,8 +204,9 @@ done in `BigInt`.
 ### 2. Absolute feedback and weighted predictions
 
 * `absolute_feedback(sd; method = :auto, threads = true, backend = nothing)` returns
-  `T` as a `Matrix{BigInt}`, with `T[i, j] = permanent(BigInt, minor(|A|, j, i);
-  method, threads, backend)`.
+  `T` as a `Matrix{BigInt}`, with `T[i, j] = per(minor(|A|, j, i))`. The default
+  arguments choose between one `permanent_minors` call and a `permanent` call for each
+  minor (see "Cost"); any other `method`, or a `backend`, is passed to `permanent`.
 * `weighted_prediction(sd; kwargs...)` returns `W` as a `Matrix{Rational{BigInt}}`,
   with `W[i, j] = |N[i, j]| // T[i, j]`, and `0 // 1` where `T[i, j] = 0`. Rationals
   keep values exactly at a threshold such as `1 // 2` from being rounded across it.
@@ -252,8 +282,8 @@ that the weighted-prediction method was designed to expose.
    for connectivity, strongly connected components and plotting. The matrix `A` is
    the single source of truth for signs, so the two cannot disagree.
 2. **MatrixPermanents keywords passed through.** `absolute_feedback` and
-   `weighted_prediction` pass `method`, `threads` and `backend` to `permanent`
-   unchanged, so users can force `:frontier` or `threads = false` without the package
+   `weighted_prediction` pass `threads`, any `method` other than `:auto`, and `backend`
+   to MatrixPermanents unchanged, so users can force `:frontier` or `threads = false` without the package
    re-implementing anything.
 3. **Exact throughout.** Determinants in `BigInt`, permanents in `BigInt`, `W` in
    `Rational{BigInt}`, and conversion to `Float64` only for display or plotting.
@@ -265,17 +295,8 @@ that the weighted-prediction method was designed to expose.
 
 ## Future work
 
-**All minor permanents at once.** `absolute_feedback` needs the permanents of all
-`n²` minors of `|A|`. Ryser's formula gives all `n` minors of one row from a single
-sum over column subsets:
-
-$$\operatorname{per}(M_{rc}) = \sum_{S \ni c} (-1)^{n - |S|} \prod_{i \ne r} \sum_{j \in S} |a_{ij}| .$$
-
-The cost is about that of one `n × n` permanent per row, so `T` costs about `n` dense
-permanents instead of `n²`. That makes it a natural feature to add to
-MatrixPermanents.jl itself, for example as `permanent_minors(A)`. It does not exist
-yet. Until then, the `n²` separate calls are correct, and for sparse webs `:frontier`
-keeps each call cheap.
+**Sampled interaction strengths**, as in QPress (see "Related software"), as a separate
+function.
 
 ---
 

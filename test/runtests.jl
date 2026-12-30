@@ -1,5 +1,5 @@
 using QualitativeLoopAnalysis
-using QualitativeLoopAnalysis: _bareiss_det, _minor
+using QualitativeLoopAnalysis: _bareiss_det, _minor, _prefer_all_minors, _separate_minors
 using Graphs
 using LinearAlgebra
 using Random
@@ -128,6 +128,49 @@ random_signed(rng, n; density = 0.5) =
             @test st.det_negA == d
             @test st.necessary == all(<(0), F)
         end
+    end
+
+    @testset "absolute feedback: both routes" begin
+        chain(n) = [abs(i - j) <= 1 ? 1 : 0 for i in 1:n, j in 1:n]
+        # a sparse chain is computed minor by minor; T[i, i] is a product of the
+        # permanents of two shorter chains, which are Fibonacci numbers
+        n = 40
+        U = chain(n)
+        @test !_prefer_all_minors(U)
+        T = absolute_feedback(SignedDigraph(U))
+        fib = BigInt[1, 1]
+        while length(fib) < n
+            push!(fib, fib[end] + fib[end - 1])
+        end
+        @test [T[i, i] for i in 1:n] == [fib[i] * fib[n - i + 1] for i in 1:n]
+        @test T == T'
+        # one dense block
+        rng = Xoshiro(11)
+        V = [i == j || rand(rng) < 0.8 ? 1 : 0 for i in 1:17, j in 1:17]
+        @test _prefer_all_minors(V)
+        @test absolute_feedback(SignedDigraph(V)) == _separate_minors(V)
+        # all columns equal: `permanent` has a fast method for each minor
+        @test !_prefer_all_minors(ones(Int, 17, 17))
+        @test absolute_feedback(SignedDigraph(ones(Int, 17, 17))) == fill(factorial(big(16)), 17, 17)
+        # many small blocks, linked one way: the index order of T matters
+        M = zeros(Int, 24, 24)
+        for s in 1:4:24
+            M[s:(s + 3), s:(s + 3)] .= 1
+            s > 1 && (M[s, s - 1] = 1)
+        end
+        @test _prefer_all_minors(M)
+        TM = absolute_feedback(SignedDigraph(M))
+        @test TM == _separate_minors(M)
+        @test TM != TM'
+        # no perfect matching: rows 1 and 2 both have only column 1
+        Z = chain(18)
+        Z[1:2, :] .= 0
+        Z[1:2, 1] .= 1
+        @test _prefer_all_minors(Z)
+        TZ = absolute_feedback(SignedDigraph(Z))
+        @test TZ == _separate_minors(Z)
+        @test any(!iszero, TZ)
+        @test_throws ArgumentError absolute_feedback(SignedDigraph(U[1:3, 1:3]); method = :nonsense)
     end
 
     @testset "stability and press responses" begin
