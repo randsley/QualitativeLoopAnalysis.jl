@@ -49,12 +49,10 @@ See the [documentation](https://randsley.github.io/QualitativeLoopAnalysis.jl/de
 
 ## Installation
 
-The package is not yet registered, and neither is its dependency MatrixPermanents.jl,
-so add both from GitHub, dependency first:
+The package is not yet registered, so add it from GitHub:
 
 ```julia
 using Pkg
-Pkg.add(url = "https://github.com/randsley/MatrixPermanents.jl")
 Pkg.add(url = "https://github.com/randsley/QualitativeLoopAnalysis.jl")
 ```
 

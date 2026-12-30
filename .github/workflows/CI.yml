@@ -43,12 +43,6 @@ jobs:
         with:
           version: ${{ matrix.version }}
       - uses: julia-actions/cache@v3
-      # MatrixPermanents is not yet in the General registry. Julia 1.11 and later read
-      # its location from [sources] in Project.toml; Julia 1.10 does not, so it is
-      # added from its repository here. Remove this step once it is registered.
-      - name: Add MatrixPermanents from GitHub (Julia 1.10)
-        if: matrix.version == 'lts'
-        run: julia --project=. -e 'using Pkg; Pkg.add(url = "https://github.com/randsley/MatrixPermanents.jl")'
       - uses: julia-actions/julia-buildpkg@v1
       - uses: julia-actions/julia-runtest@v1
         with:
