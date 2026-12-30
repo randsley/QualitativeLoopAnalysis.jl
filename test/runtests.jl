@@ -157,6 +157,10 @@ random_signed(rng, n; density = 0.5) =
             @test all(abs.(F) .<= AF)
             st = check_stability(sd)
             @test st.det_negA == d
+            @test st.feedback == F
+            @test st.weighted == weighted_feedback(sd) ==
+                  [iszero(t) ? 0 // 1 : f // t for (f, t) in zip(F, AF)]
+            @test st.sign_determined == all(==(-1), st.weighted)
             @test st.necessary == all(<(0), F)
         end
     end

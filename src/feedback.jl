@@ -71,8 +71,10 @@ of `F_k` depends on the strengths. Keyword arguments are passed to
 function weighted_feedback(sd::SignedDigraph; kwargs...)
     F = level_feedback(sd)
     T = absolute_level_feedback(sd; kwargs...)
-    return [iszero(t) ? zero(Rational{BigInt}) : f // t for (f, t) in zip(F, T)]
+    return _level_weights(F, T)
 end
+
+_level_weights(F, T) = [iszero(t) ? zero(Rational{BigInt}) : f // t for (f, t) in zip(F, T)]
 
 """
     check_stability(sd::SignedDigraph; kwargs...) -> NamedTuple
@@ -92,7 +94,7 @@ Keyword arguments are passed to [`absolute_level_feedback`](@ref).
 """
 function check_stability(sd::SignedDigraph; kwargs...)
     F = level_feedback(sd)
-    W = weighted_feedback(sd; kwargs...)
+    W = _level_weights(F, absolute_level_feedback(sd; kwargs...))
     return (det_negA = -F[end], feedback = F, weighted = W,
             necessary = all(<(0), F), sign_determined = all(==(-1), W))
 end
