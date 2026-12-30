@@ -303,8 +303,7 @@ that the weighted-prediction method was designed to expose.
 
 ## Future work
 
-**Sampled interaction strengths**, as in QPress (see "Related software"), as a separate
-function.
+See [`roadmap.md`](roadmap.md).
 
 ---
 
