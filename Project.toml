@@ -1,6 +1,6 @@
 name = "QualitativeLoopAnalysis"
 uuid = "5087d3b2-8944-4911-8604-114fd796e512"
-version = "0.1.0-DEV"
+version = "0.1.0"
 authors = ["Nigel Randsley"]
 
 [deps]

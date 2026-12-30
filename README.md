@@ -49,11 +49,9 @@ See the [documentation](https://randsley.github.io/QualitativeLoopAnalysis.jl/de
 
 ## Installation
 
-The package is not yet registered, so add it from GitHub:
-
 ```julia
 using Pkg
-Pkg.add(url = "https://github.com/randsley/QualitativeLoopAnalysis.jl")
+Pkg.add("QualitativeLoopAnalysis")
 ```
 
 ## Related software
