@@ -2,7 +2,7 @@
 
 Status (2026-12-30): 0.1.0 submitted to the General registry
 ([General#183678](https://github.com/JuliaRegistries/General/pull/183678)); of 0.1.1,
-only the validation against published results is left. The mathematics and the current
+only the check against published tables is left. The mathematics and the current
 design are in [`design.md`](design.md).
 
 ## 0.1.0: finish the release
@@ -52,13 +52,19 @@ zero for a lower rank, so one elimination would do there too.
 
 ### Validation against published results
 
-The tests use brute-force references and one worked example, whose values were computed
-here.
+Besides brute-force references and one worked example, the tests now compare with
+LoopAnalyst.
 
 - [ ] Add a model with published adjoint, absolute-feedback and weighted-prediction
-      matrices, from Dambacher, Li & Rossignol (2002, 2003), citing the table used.
-- [ ] Compare with recorded output of the R package LoopAnalyst, noting its version. Check
-      its index convention first: a transposed convention transposes every matrix.
+      matrices, from Dambacher, Li & Rossignol (2002, 2003), citing the table used. This
+      needs the full text. The network of figure 1 of the 2002 paper is already in the
+      tests, as LoopAnalyst's `cm.dambacher`, but not checked against the paper itself.
+- [x] Compare with recorded output of the R package LoopAnalyst (done 2026-12-30, version
+      1.2.8). Adjoint, absolute-feedback and weighted matrices agree on its four bundled
+      models, three of them taken from papers, and on four random networks. The
+      orientation is the same, `[response, press]`. One convention differs: where
+      `T = 0`, LoopAnalyst gives weight 1 and this package 0. The data and the script are
+      in `test/loopanalyst/`.
 
 ## 0.2.0: sampled interaction strengths
 

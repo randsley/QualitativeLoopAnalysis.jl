@@ -26,6 +26,31 @@ brute_per(M) = sum(prod(M[i, p[i]] for i in eachindex(p); init = big(1))
 subsets(n, k) = k == 0 ? [Int[]] :
                 [vcat(s, j) for j in 1:n for s in subsets(j - 1, k - 1)]
 
+# The networks and matrices recorded from the R package LoopAnalyst (loopanalyst/generate.R).
+function read_loopanalyst(path)
+    networks = Pair{String, Dict{String, Matrix{Float64}}}[]
+    rows = Vector{Float64}[]
+    key = ""
+    function finish()
+        isempty(rows) || (last(networks).second[key] = permutedims(reduce(hcat, rows)))
+        empty!(rows)
+    end
+    for line in eachline(path)
+        (isempty(strip(line)) || startswith(line, "#")) && continue
+        if startswith(line, "network ")
+            finish()
+            push!(networks, line[9:end] => Dict{String, Matrix{Float64}}())
+        elseif line in ("A", "adjoint", "T", "wfm")
+            finish()
+            key = line
+        else
+            push!(rows, parse.(Float64, split(line)))
+        end
+    end
+    finish()
+    return networks
+end
+
 random_signed(rng, n; density = 0.5) =
     [rand(rng) < density ? rand(rng, (-1, 1)) : 0 for _ in 1:n, _ in 1:n]
 
@@ -131,6 +156,22 @@ random_signed(rng, n; density = 0.5) =
         @test_throws ArgumentError prediction_table(sd; threshold = 0)
         @test_throws ArgumentError prediction_table(sd; threshold = 3 // 2)
         @test_throws DimensionMismatch press_response(sd, [1, 0])
+    end
+
+    @testset "agreement with LoopAnalyst" begin
+        networks = read_loopanalyst(joinpath(@__DIR__, "loopanalyst", "reference.txt"))
+        @test length(networks) == 8
+        @testset "$name" for (name, ref) in networks
+            sd = SignedDigraph(Int.(ref["A"]))
+            T = absolute_feedback(sd)
+            @test net_response(sd) == ref["adjoint"]        # same orientation, not transposed
+            @test T == ref["T"]
+            # LoopAnalyst gives weight 1 where there is no pathway (T = 0), this package 0
+            W = [iszero(t) ? 1 // 1 : w for (w, t) in zip(weighted_prediction(sd), T)]
+            @test all(abs.(W .- ref["wfm"]) .<= 1e-8)       # recorded to 8 decimals
+        end
+        # some of them would detect a transposed convention
+        @test any(ref["T"] != ref["T"]' for (_, ref) in networks)
     end
 
     @testset "identities on random networks" begin
