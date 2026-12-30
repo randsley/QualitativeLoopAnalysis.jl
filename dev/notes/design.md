@@ -87,20 +87,23 @@ The ratio of the two is a weighted feedback, an analogue of `W` for stability
   terms. With `permanent(M)` on a `Matrix{Int}`, the result is an `Int`, and an
   `OverflowError` is raised rather than a wrong value returned.
 * **Sparse webs.** Community matrices of food webs and regulatory networks are sparse,
-  and often modular. `method = :auto` uses block decomposition for disconnected
-  components and the `:frontier` method for sparse or banded structure, so models well
-  beyond the reach of a dense `2^n` method stay fast.
+  and often modular. MatrixPermanents splits a matrix with zeros into its
+  fully indecomposable blocks (the fine Dulmage–Mendelsohn decomposition), which can be
+  smaller than the connected components, and `permanent` with `method = :auto` can use
+  the `:frontier` method for sparse or banded structure inside a block. Models well
+  beyond the reach of a dense `2^n` method therefore stay fast.
 * **No cancellation question arises.** Every permanent here is of a 0/1 matrix, so all
   of its terms are nonnegative. The benefit is exactness and speed, not avoiding
   floating-point cancellation.
-* **Threads and GPUs.** `threads = true` (the default) applies to each permanent. GPU
-  backends bring nothing at these sizes. The `backend` keyword is passed through only
-  because it costs nothing.
+* **Threads and GPUs.** `threads = true` (the default) applies to the single
+  `permanent_minors` call, or to each `permanent` call where the minors are computed
+  separately (see "Cost"). GPU backends bring nothing at these sizes. The `backend`
+  keyword is passed through only because it costs nothing.
 
 The calls used are `permanent_minors(BigInt, A; threads = true)`, which returns the
 permanents of all `n²` minors at once, `permanent(BigInt, M; method = :auto,
-threads = true, backend = nothing)` and `MatrixPermanents.plan(BigInt, A)`. The permanent of the
-0 × 0 matrix is 1, so a one-variable model needs no special case.
+threads = true, backend = nothing)` and `MatrixPermanents.plan(BigInt, A)`. The
+permanent of the 0 × 0 matrix is 1, so a one-variable model needs no special case.
 
 **Exact determinants.** `LinearAlgebra.det` on a `Matrix{Int}` goes through
 floating-point LU (`det([-1 -1 0; 1 0 -1; 0 1 -1])` returns `-2.0::Float64`). The
@@ -149,9 +152,10 @@ with 1, and the gap grows as `2^n`.
 ```julia
 module QualitativeLoopAnalysis
 
-using Graphs
-using LinearAlgebra
-using MatrixPermanents
+using Graphs: Graphs, AbstractGraph, SimpleDiGraph, add_edge!, edges, is_directed, nv,
+              src, dst
+using LinearAlgebra: LinearAlgebra
+using MatrixPermanents: MatrixPermanents, permanent, permanent_minors
 
 """
     SignedDigraph
@@ -178,7 +182,8 @@ Constructors and accessors:
 * `SignedDigraph(g::AbstractGraph, signs::AbstractDict{Tuple{Int,Int},<:Integer};
   nodes = …)` takes a directed graph and a sign for each edge `(src, dst)`, and
   requires `is_directed(g)` and a sign for every edge.
-* `community_matrix(sd)` returns `A`, and `unsigned_matrix(sd)` returns `abs.(A)`.
+* `community_matrix(sd)` returns `A`, `unsigned_matrix(sd)` returns `abs.(A)`, and
+  `node_names(sd)` returns the names of the variables.
 
 Storing `A` as `Matrix{Int8}` reflects that only signs are stored. All counting is
 done in `BigInt`.
@@ -191,9 +196,10 @@ done in `BigInt`.
 
 * `net_response(sd)` returns `N = adj(-A)` as a `Matrix{BigInt}`, indexed
   `[response, press]`. It computes each cofactor with an exact `BigInt` determinant.
-* `press_response(sd, u::AbstractVector{<:Integer})` returns the signs of the
-  predicted response to the press vector `u`, as `sign.(N * u)`, after checking that
-  `det(-A) > 0`.
+* `press_response(sd, u::AbstractVector{<:Integer}; require_stable = true)` returns the
+  signs of the predicted response to the press vector `u`, as
+  `sign.(N * u) .* sign(det(-A))`. It throws an `ArgumentError` if `det(-A) = 0`, and
+  also if `det(-A) < 0`, unless `require_stable = false`, which warns instead.
 * `check_stability(sd; kwargs...)` returns a named tuple: `det_negA` (`det(-A)`), the
   level-wise feedback `feedback` (`F_1, …, F_n`), its weighted form `weighted`,
   `necessary` (every `F_k < 0`, the Routh–Hurwitz necessary condition for the
@@ -210,8 +216,9 @@ done in `BigInt`.
 * `weighted_prediction(sd; kwargs...)` returns `W` as a `Matrix{Rational{BigInt}}`,
   with `W[i, j] = |N[i, j]| // T[i, j]`, and `0 // 1` where `T[i, j] = 0`. Rationals
   keep values exactly at a threshold such as `1 // 2` from being rounded across it.
-* `prediction_table(sd; threshold = 1 // 2)` gives one row per `(response, press)`
-  pair: the sign of `N`, `T`, `W`, and a qualitative outcome:
+* `prediction_table(sd; threshold = 1 // 2, kwargs...)` gives one row per
+  `(response, press)` pair: `N`, `T`, `W`, and a qualitative outcome (other keywords are
+  passed to `absolute_feedback`):
   - `:positive` or `:negative` when `W ≥ threshold`;
   - `:ambiguous` when `W < threshold` and `T > 0`;
   - `:none` when `T = 0`.
@@ -283,13 +290,14 @@ that the weighted-prediction method was designed to expose.
    the single source of truth for signs, so the two cannot disagree.
 2. **MatrixPermanents keywords passed through.** `absolute_feedback` and
    `weighted_prediction` pass `threads`, any `method` other than `:auto`, and `backend`
-   to MatrixPermanents unchanged, so users can force `:frontier` or `threads = false` without the package
-   re-implementing anything.
+   to MatrixPermanents unchanged, so users can force `:frontier` or `threads = false`
+   without the package re-implementing anything.
 3. **Exact throughout.** Determinants in `BigInt`, permanents in `BigInt`, `W` in
    `Rational{BigInt}`, and conversion to `Float64` only for display or plotting.
 4. **Explicit conventions.** The `j → i` edge direction, the `[response, press]`
-   indexing and the `det(-A) > 0` requirement are stated in every docstring and
-   enforced by the constructors and checks.
+   indexing and the `det(-A) > 0` requirement are stated in the docstrings they
+   concern. The constructors check that graph and matrix agree on edge direction, and
+   `press_response` checks `det(-A)`.
 
 ---
 
@@ -316,7 +324,7 @@ No Julia package does loop analysis. In other languages:
 * **PressPurt** (R and Python) studies the indeterminacy of press-perturbation
   responses from a quantitative matrix, through the sensitivity of each entry.
 
-The README should carry a short version of this section, so that users, and registry
+The README and the manual carry a short version of this section, so that users, and registry
 reviewers, can see how the package relates to these tools.
 
 ---
