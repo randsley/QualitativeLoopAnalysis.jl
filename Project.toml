@@ -8,14 +8,11 @@ Graphs = "86223c79-3864-5bf0-83f7-82e725a168b6"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 MatrixPermanents = "3789c504-a494-4d33-8a67-74ca98f790ff"
 
-[sources]
-MatrixPermanents = {rev = "main", url = "https://github.com/randsley/MatrixPermanents.jl"}
-
 [compat]
 Aqua = "0.8"
 Graphs = "1.9"
 LinearAlgebra = "1"
-MatrixPermanents = "0.1"
+MatrixPermanents = "0.2"
 Random = "1"
 Test = "1"
 julia = "1.10"
