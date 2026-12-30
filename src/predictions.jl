@@ -14,7 +14,8 @@ where `M_ji` deletes row `j` and column `i`. Since ``Δx^* = \\operatorname{adj}
 \\det(-A)``, `N[i, j]` gives the direction of the response of variable `i` to a positive
 press on variable `j` whenever `det(-A) > 0`, which holds for every stable system. It
 is also the net number of complementary feedback terms behind that response, each
-counted as `±1`. Computed with exact `BigInt` determinants.
+counted as `±1`. Computed exactly in `BigInt`, by one fraction-free elimination when
+`det(-A) ≠ 0` and from separate determinants otherwise.
 
 # Examples
 ```jldoctest
@@ -24,11 +25,7 @@ julia> net_response(SignedDigraph([-1 -1; 1 0]))
  1   1
 ```
 """
-function net_response(sd::SignedDigraph)
-    n = nv(sd)
-    negA = -Int.(sd.A)
-    return [(-1)^(i + j) * _bareiss_det(_minor(negA, j, i)) for i in 1:n, j in 1:n]
-end
+net_response(sd::SignedDigraph) = _adjugate(-Int.(sd.A))
 
 """
     absolute_feedback(sd::SignedDigraph; method = :auto, threads = true, backend = nothing)

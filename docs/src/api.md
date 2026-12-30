@@ -33,5 +33,6 @@ check_stability
 ```@docs
 QualitativeLoopAnalysis
 QualitativeLoopAnalysis._bareiss_det
+QualitativeLoopAnalysis._adjugate
 QualitativeLoopAnalysis._coefficients_from_values
 ```

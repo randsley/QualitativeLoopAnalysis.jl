@@ -113,7 +113,9 @@ handles `BigInt`. The feedback levels come from the characteristic and permanent
 polynomials, whose coefficients are recovered exactly from `n + 1` evaluations by
 solving a Vandermonde system in `Rational{BigInt}` (`_coefficients_from_values`).
 
-**Cost.** `N` takes `n²` determinants of size `n − 1`. For `T` there are two routes:
+**Cost.** For a nonsingular `-A`, `N` comes from one in-place fraction-free Gauss–Jordan
+elimination, in `O(n³)` operations (`_adjugate`). A singular `-A` has no inverse to
+scale, so `N` then takes `n²` determinants of size `n − 1`. For `T` there are two routes:
 
 * one `permanent_minors` call, about `b² 2^b` for each fully indecomposable block of `b`
   variables, whatever the sparsity inside the block;
@@ -195,7 +197,8 @@ done in `BigInt`.
 ### 1. Net responses
 
 * `net_response(sd)` returns `N = adj(-A)` as a `Matrix{BigInt}`, indexed
-  `[response, press]`. It computes each cofactor with an exact `BigInt` determinant.
+  `[response, press]`. It is exact in `BigInt`: one fraction-free elimination when `det(-A) ≠ 0`, and a
+  separate determinant for each cofactor otherwise.
 * `press_response(sd, u::AbstractVector{<:Integer}; require_stable = true)` returns the
   signs of the predicted response to the press vector `u`, as
   `sign.(N * u) .* sign(det(-A))`. It throws an `ArgumentError` if `det(-A) = 0`, and

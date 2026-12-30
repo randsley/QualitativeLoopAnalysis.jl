@@ -1,8 +1,8 @@
 # Plan: roadmap for QualitativeLoopAnalysis.jl
 
 Status (2026-12-30): 0.1.0 submitted to the General registry
-([General#183678](https://github.com/JuliaRegistries/General/pull/183678)); nothing
-below has been started. The mathematics and the current design are in
+([General#183678](https://github.com/JuliaRegistries/General/pull/183678)); of 0.1.1,
+the faster `net_response` is done. The mathematics and the current design are in
 [`design.md`](design.md).
 
 ## 0.1.0: finish the release
@@ -19,27 +19,30 @@ After the registry pull request merges (expected around 2027-01-02):
 
 No change to the public API or to any result.
 
-### Faster `net_response`
+### Faster `net_response` (done 2026-12-30)
 
-`net_response` computes `n²` separate determinants of size `n − 1`, about `n⁵`
-operations in all. Since `absolute_feedback` moved to `permanent_minors`, it is the
-slowest step of a weighted prediction on the networks measured:
+`net_response` computed `n²` separate determinants of size `n − 1`, about `n⁵`
+operations in all, and had become the slowest step of a weighted prediction.
 
-| n | `net_response` | `absolute_feedback` |
-|---|---|---|
-| 8 | 1.1 ms | 0.012 ms |
-| 12 | 8.5 ms | 0.17 ms |
-| 16 | 38 ms | 0.83 ms |
-| 20 | 127 ms | 22 ms |
-| 30 | 1800 ms | not measured |
-
-(Random webs with 5 links per variable, Apple silicon Mac, Julia 1.13.5, 4 threads,
-MatrixPermanents 0.2.3.)
-
-- [ ] When `det(-A) ≠ 0`, get the whole adjugate from one fraction-free elimination, in
+- [x] When `det(-A) ≠ 0`, get the whole adjugate from one fraction-free elimination, in
       about `n³` operations.
-- [ ] Keep the separate minors for singular networks, where that route does not apply.
-- [ ] Test both against the brute-force cofactors and `N * (-A) == det(-A) * I`.
+- [x] Keep the separate minors for singular networks, where that route does not apply.
+- [x] Test both against the brute-force cofactors and `adj(M) * M == det(M) * I`.
+
+| n | before | after |
+|---|---|---|
+| 8 | 1.2 ms | 0.079 ms |
+| 12 | 9.2 ms | 0.25 ms |
+| 16 | 41 ms | 0.63 ms |
+| 20 | 224 ms | 1.3 ms |
+| 30 | 2130 ms | 4.4 ms |
+
+(Random webs with 5 links per variable, all nonsingular; Apple silicon Mac, Julia
+1.13.5.)
+
+Singular networks still take the "before" times. If that matters, the adjugate of a
+matrix of rank `n − 1` is a multiple of the product of its two null vectors, and it is
+zero for a lower rank, so one elimination would do there too.
 
 ### No repeated work in `check_stability`
 

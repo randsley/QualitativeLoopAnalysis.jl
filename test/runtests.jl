@@ -1,5 +1,6 @@
 using QualitativeLoopAnalysis
-using QualitativeLoopAnalysis: _bareiss_det, _minor, _prefer_all_minors, _separate_minors
+using QualitativeLoopAnalysis: _adjugate, _adjugate_by_minors, _bareiss_det, _minor,
+                               _prefer_all_minors, _scaled_inverse, _separate_minors
 using Graphs
 using LinearAlgebra
 using Random
@@ -39,6 +40,36 @@ random_signed(rng, n; density = 0.5) =
         @test _bareiss_det([0 1; 1 0]) == -1                 # needs a row swap
         @test _bareiss_det([1 2; 2 4]) == 0
         @test_throws DimensionMismatch _bareiss_det(ones(Int, 2, 3))
+    end
+
+    @testset "exact adjugate" begin
+        brute_adj(M) = [(-1)^(i + j) * brute_det(_minor(M, j, i))
+                        for i in axes(M, 1), j in axes(M, 2)]
+        rng = Xoshiro(2)
+        singular = 0
+        for n in 1:6, _ in 1:30
+            M = rand(rng, -1:1, n, n)                       # many zero pivots
+            d = brute_det(M)
+            @test (_scaled_inverse(M) === nothing) == iszero(d)
+            @test _adjugate(M) == brute_adj(M)
+            singular += iszero(d)
+        end
+        @test 20 < singular < 160                           # both routes are exercised
+        @test _adjugate(fill(5, 1, 1)) == fill(1, 1, 1)
+        @test _adjugate(zeros(Int, 1, 1)) == fill(1, 1, 1)
+        @test _adjugate([0 1; 1 0]) == [0 -1; -1 0]         # one row swap
+        P = [0 1 0; 0 0 1; 1 0 0]                           # two row swaps
+        @test _adjugate(P) == P'
+        @test _adjugate([1 2; 2 4]) == [4 -2; -2 1]         # rank n - 1
+        @test _adjugate(ones(Int, 4, 4)) == zeros(Int, 4, 4)  # rank n - 2 or less
+        # values beyond Int64
+        B = rand(rng, -9:9, 25, 25)
+        d = _bareiss_det(B)
+        @test abs(d) > typemax(Int64)
+        @test _adjugate(B) * B == B * _adjugate(B) == d * I
+        @test _adjugate(B) == _adjugate_by_minors(B)
+        @test _adjugate(B) isa Matrix{BigInt}
+        @test_throws DimensionMismatch _adjugate(ones(Int, 2, 3))
     end
 
     @testset "SignedDigraph" begin
